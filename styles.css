@@ -123,3 +123,16 @@ details.pl .name { flex: 1; }
 .sheet textarea { font-size: .9rem; }
 .toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--texte); color: #fff; padding: 10px 16px; border-radius: 10px; z-index: 60; font-size: .9rem; max-width: 90vw; }
 .toast.bad { background: var(--rouge); }
+
+/* SportEasy / Centre */
+.chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 6px; margin-bottom: 8px; }
+.chip-date { flex-shrink: 0; font: inherit; font-size: .8rem; font-weight: 600; border: 1px solid var(--gris-b); background: var(--blanc); color: var(--texte); border-radius: 10px; padding: 6px 10px; display: flex; flex-direction: column; align-items: center; line-height: 1.2; cursor: pointer; }
+.chip-date small { color: var(--gris); font-weight: 500; }
+.chip-date.on { background: var(--rouge); border-color: var(--rouge); color: #fff; } .chip-date.on small { color: #fff; }
+.se-tag { display: inline-block; font-size: .7rem; font-weight: 700; color: var(--gris); background: var(--gris-c); border-radius: 6px; padding: 1px 6px; vertical-align: middle; }
+.seance-info { padding-bottom: 6px; border-bottom: 1px solid var(--gris-c); }
+.comp { margin: 2px 0 0; }
+.match.avenir { border-left: 4px solid var(--gris-b); }
+.badge.gris { background: var(--gris); }
+.bookmarklet { font-size: 1.1rem; padding: 14px 22px; cursor: grab; }
+.sync-link { padding: 10px; }

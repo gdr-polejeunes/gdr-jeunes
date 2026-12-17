@@ -1,7 +1,7 @@
 // Réseau d'abord (pour recevoir les mises à jour), cache en secours si le réseau est faible.
 // Les données (Supabase) ne passent jamais par le cache.
-const CACHE = 'gdr-v2';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'grilles.js', 'config.js', 'manifest.webmanifest', 'logo.png', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'gdr-v3';
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'grilles.js', 'sporteasy-sync.js', 'config.js', 'manifest.webmanifest', 'logo.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   self.skipWaiting();

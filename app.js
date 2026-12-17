@@ -6,6 +6,8 @@ const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
 const app = $('#app');
 const CATS = ['U16', 'U19'];
+const GROUPES = ['U16', 'U19', 'CE'];
+const LIB = { U16: 'U16', U19: 'U19', CE: 'Centre' };
 const URL_APP = location.origin + location.pathname.replace(/index\.html$/, '');
 
 // ---------- Utilitaires ----------
@@ -69,8 +71,9 @@ function staffNav(active) {
     <svg viewBox="0 0 24 24"><path d="${d}"/></svg><span>${l}</span></a>`).join('');
 }
 
-function catSwitch() {
-  return `<div class="seg" id="cats">${CATS.map(c => `<button data-c="${c}" class="${state.cat === c ? 'on' : ''}">${c}</button>`).join('')}</div>`;
+function catSwitch(avecCentre = false) {
+  if (!avecCentre && state.cat === 'CE') state.cat = 'U16';
+  return `<div class="seg" id="cats">${(avecCentre ? GROUPES : CATS).map(c => `<button data-c="${c}" class="${state.cat === c ? 'on' : ''}">${LIB[c]}</button>`).join('')}</div>`;
 }
 function bindCats(cb) {
   $$('#cats button').forEach(b => b.onclick = () => { state.cat = b.dataset.c; store.set('gdr_cat', state.cat); cb(); });
@@ -103,6 +106,7 @@ async function route() {
     if (page === 'evals') return await evals();
     if (page === 'joueurs') return await joueurs();
     if (page === 'encadrants') return await encadrants();
+    if (page === 'sporteasy') return await pageSportEasy();
     return await presences();
   } catch (e) { fail(e); }
 }
@@ -213,7 +217,7 @@ async function vueJoueur() {
 
   show(`<section class="card player-head">
       <h1>${esc(d.joueur.prenom)} ${esc(d.joueur.nom)}</h1>
-      <span class="badge">${d.joueur.categorie}</span>
+      <span><span class="badge">${d.joueur.categorie}</span>${d.joueur.centre ? ' <span class="badge gris">Centre</span>' : ''}</span>
     </section>
     <div class="kpis">
       <div><b>${taux ?? '–'}${taux != null ? '%' : ''}</b><span>Présence</span></div>
@@ -222,29 +226,40 @@ async function vueJoueur() {
     </div>
     <h2 class="title">Mes matchs</h2>
     ${(d.matchs || []).map(m => `<article class="card match">
-      <div class="match-top"><span>${fmtDate(m.date)} · ${m.domicile ? 'Domicile' : 'Extérieur'}</span>
+      <div class="match-top"><span>${fmtDate(m.date)}${m.heure ? ' · ' + esc(m.heure) : ''} · ${m.domicile ? 'Domicile' : 'Extérieur'}</span>
         <b class="score">${m.score_gdr ?? '–'} – ${m.score_adv ?? '–'}</b></div>
       <h3>GDR vs ${esc(m.adversaire)}</h3>
-      ${m.selection ? `<p class="muted">${m.titulaire ? 'Titulaire' : 'Remplaçant'} · ${m.minutes} min · ${m.essais} essai(s) · ${m.plaquages} plaquage(s) · ${m.franchissements} franchissement(s)${m.carton ? ` · carton ${m.carton}` : ''}</p>
+      ${m.competition ? `<p class="muted small comp">${esc(m.competition)}</p>` : ''}
+      ${m.date >= today() && !m.selection ? '<p class="muted">À venir</p>' : m.selection ? `<p class="muted">${m.titulaire ? 'Titulaire' : 'Remplaçant'} · ${m.minutes} min · ${m.essais} essai(s) · ${m.plaquages} plaquage(s) · ${m.franchissements} franchissement(s)${m.carton ? ` · carton ${m.carton}` : ''}</p>
         ${m.note ? `<p><span class="note">${m.note}/10</span></p>` : ''}
         ${m.feedback ? `<p class="retour"><b>Retour du coach</b><br>${esc(m.feedback).replace(/\n/g, '<br>')}</p>` : ''}`
         : '<p class="muted">Non sélectionné</p>'}
     </article>`).join('') || '<p class="muted card">Aucun match pour le moment.</p>'}
     <h2 class="title">Mes présences (${nbP}/${pres.length})</h2>
-    <div class="card">${pres.map(p => `<div class="row-line"><span>${fmtDate(p.date)}</span><span class="chip ${p.statut}">${lab[p.statut]}</span></div>`).join('') || '<p class="muted">Aucune séance enregistrée.</p>'}</div>
+    <div class="card">${pres.map(p => `<div class="row-line"><span>${fmtDate(p.date)}${p.groupe === 'CE' ? ' <span class="se-tag">Centre</span>' : ''}</span><span class="chip ${p.statut}">${lab[p.statut]}</span></div>`).join('') || '<p class="muted">Aucune séance enregistrée.</p>'}</div>
     <a class="card install-link" href="#installer">📲 Installer l'appli sur mon téléphone</a>`);
 }
 
 // ---------- Staff : présences ----------
 async function presences() {
   if (!state.date) state.date = today();
-  show(`<div class="toolbar">${catSwitch()}<input type="date" id="date" value="${state.date}"></div>
+  show(`<div class="toolbar">${catSwitch(true)}<input type="date" id="date" value="${state.date}"></div>
+    <div id="mois" class="chips"></div>
     <div id="liste"><p class="muted center">Chargement…</p></div>`, staffNav('presences'));
   bindCats(presences);
   $('#date').onchange = e => { state.date = e.target.value; presences(); };
 
-  const d = await S('staff_seance', { p_date: state.date, p_cat: state.cat });
+  const dd = new Date(state.date + 'T12:00');
+  const debut = new Date(dd.getFullYear(), dd.getMonth(), 1).toLocaleDateString('sv-SE');
+  const fin = new Date(dd.getFullYear(), dd.getMonth() + 1, 0).toLocaleDateString('sv-SE');
+  const [d, mois] = await Promise.all([
+    S('staff_seance', { p_date: state.date, p_cat: state.cat }),
+    S('staff_seances_mois', { p_cat: state.cat, p_debut: debut, p_fin: fin }),
+  ]);
   const sid = d.seance_id;
+  $('#mois').innerHTML = mois.map(s => `<button class="chip-date ${s.date === state.date ? 'on' : ''}" data-d="${s.date}">
+    ${new Date(s.date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric' })}${s.nb ? `<small>${s.nb_present}/${s.nb}</small>` : ''}</button>`).join('');
+  $$('#mois .chip-date').forEach(b => b.onclick = () => { state.date = b.dataset.d; presences(); });
   const compte = () => {
     const c = { present: 0, absent: 0, excuse: 0 };
     $$('.pres-row').forEach(r => { if (r.dataset.s) c[r.dataset.s]++; });
@@ -252,6 +267,7 @@ async function presences() {
   };
 
   $('#liste').innerHTML = `<div class="card">
+    ${d.nom || d.heure ? `<div class="seance-info"><b>${esc(d.nom || 'Séance')}</b>${d.heure ? ` · ${esc(d.heure)}` : ''}${d.sporteasy ? ' <span class="se-tag">SportEasy</span>' : ''}</div>` : ''}
     <div class="row-line"><span class="muted small" id="compte"></span><button class="btn small" id="tous">Tous présents</button></div>
     ${d.joueurs.map(j => `<div class="pres-row" data-j="${j.id}" data-s="${j.statut || ''}">
       <span class="name">${nomJ(j)}</span>
@@ -259,7 +275,7 @@ async function presences() {
         <button data-v="present" title="Présent">P</button>
         <button data-v="absent" title="Absent">A</button>
         <button data-v="excuse" title="Excusé">E</button>
-      </div></div>`).join('') || `<p class="muted">Aucun joueur en ${state.cat}. Ajoutez-les dans l'onglet Joueurs.</p>`}
+      </div></div>`).join('') || `<p class="muted">Aucun joueur dans le groupe ${LIB[state.cat]}. Ajoutez-les dans l'onglet Joueurs.</p>`}
   </div>`;
   compte();
 
@@ -281,9 +297,9 @@ async function presences() {
 async function matchs() {
   const liste = await S('staff_matchs');
   const l = liste.filter(m => m.categorie === state.cat);
-  show(`<div class="toolbar">${catSwitch()}<button class="btn" id="nouveau">+ Nouveau match</button></div>
+  show(`<div class="toolbar">${catSwitch(true)}<button class="btn" id="nouveau">+ Nouveau match</button></div>
     <form class="card stack" id="nm" hidden>
-      <h2>Nouveau match ${state.cat}</h2>
+      <h2>Nouveau match ${LIB[state.cat]}</h2>
       <input type="date" name="date" value="${today()}" required>
       <input name="adv" placeholder="Adversaire" required>
       <div class="seg" id="dom"><button type="button" data-d="1" class="on">Domicile</button><button type="button" data-d="0">Extérieur</button></div>
@@ -291,11 +307,12 @@ async function matchs() {
     </form>
     ${l.map(m => {
       const res = m.score_gdr == null ? '' : m.score_gdr > m.score_adv ? 'win' : m.score_gdr < m.score_adv ? 'loss' : 'draw';
-      return `<a class="card match link-card" href="#match/${m.id}">
-        <div class="match-top"><span>${fmtDate(m.date)} · ${m.domicile ? 'Domicile' : 'Extérieur'}</span>
+      return `<a class="card match link-card ${m.date >= today() ? 'avenir' : ''}" href="#match/${m.id}">
+        <div class="match-top"><span>${fmtDate(m.date)}${m.heure ? ' · ' + esc(m.heure) : ''} · ${m.domicile ? 'Domicile' : 'Extérieur'}</span>
           <b class="score ${res}">${m.score_gdr ?? '–'} – ${m.score_adv ?? '–'}</b></div>
-        <h3>GDR vs ${esc(m.adversaire)}</h3></a>`;
-    }).join('') || `<p class="card muted">Aucun match ${state.cat} pour l'instant.</p>`}`, staffNav('matchs'));
+        <h3>GDR vs ${esc(m.adversaire)}</h3>
+        ${m.competition ? `<p class="muted small comp">${esc(m.competition)}${m.se_id ? ' <span class="se-tag">SportEasy</span>' : ''}</p>` : ''}</a>`;
+    }).join('') || `<p class="card muted">Aucun match ${LIB[state.cat]} pour l'instant.</p>`}`, staffNav('matchs'));
   bindCats(matchs);
   let dom = true;
   $('#nouveau').onclick = () => { $('#nm').hidden = !$('#nm').hidden; };
@@ -317,7 +334,8 @@ async function matchDetail(id) {
 
   show(`<a href="#matchs" class="back">← Matchs</a>
     <form class="card stack" id="fm">
-      <div class="match-top"><span class="badge">${m.categorie}</span><button type="button" class="link danger" id="suppr">Supprimer</button></div>
+      <div class="match-top"><span class="badge">${LIB[m.categorie]}</span><button type="button" class="link danger" id="suppr">Supprimer</button></div>
+      ${m.competition ? `<p class="muted small comp">${esc(m.competition)}${m.heure ? ' · ' + esc(m.heure) : ''}</p>` : ''}
       <input name="adv" value="${esc(m.adversaire)}" required>
       <div class="grid2"><input type="date" name="date" value="${m.date}" required>
         <select name="dom"><option value="1" ${m.domicile ? 'selected' : ''}>Domicile</option><option value="0" ${m.domicile ? '' : 'selected'}>Extérieur</option></select></div>
@@ -529,13 +547,15 @@ function partager(titre, msg) {
 
 async function joueurs() {
   const all = await S('staff_joueurs');
-  const l = all.filter(j => j.categorie === state.cat);
+  const ce = state.cat === 'CE';
+  const l = all.filter(j => ce ? j.centre : j.categorie === state.cat);
   const actifs = l.filter(j => j.actif), inactifs = l.filter(j => !j.actif);
   const ligne = j => `<div class="j-row ${j.actif ? '' : 'off'}" data-id="${j.id}">
-    <div><span class="name">${nomJ(j)}</span><span class="muted small">Code ${j.code_acces} · présence ${j.nb_seances ? Math.round(j.nb_present / j.nb_seances * 100) + '%' : '–'}</span></div>
+    <div><span class="name">${nomJ(j)}${ce ? ` <span class="muted small">${j.categorie}</span>` : j.centre ? ' <span class="se-tag">Centre</span>' : ''}</span><span class="muted small">Code ${j.code_acces} · présence ${j.nb_seances ? Math.round(j.nb_present / j.nb_seances * 100) + '%' : '–'}${j.sporteasy ? '' : ' · hors SportEasy'}</span></div>
     <div class="j-actions"><button class="btn small" data-a="share">Envoyer</button><button class="link" data-a="edit">Modifier</button></div></div>`;
 
-  show(`<div class="toolbar">${catSwitch()}<button class="btn" id="add">+ Ajouter</button></div>
+  show(`<a class="card install-link sync-link" href="#sporteasy">🔄 Synchroniser avec SportEasy</a>
+    <div class="toolbar">${catSwitch(true)}${ce ? '' : '<button class="btn" id="add">+ Ajouter</button>'}</div>
     <form class="card stack" id="fa" hidden>
       <h2>Ajouter des joueurs ${state.cat}</h2>
       <textarea name="liste" rows="5" placeholder="Un joueur par ligne : Prénom Nom&#10;Ex :&#10;Lucas Martin&#10;Hugo Bernard"></textarea>
@@ -548,8 +568,9 @@ async function joueurs() {
     <a class="card install-link" href="#installer">📲 Voir le tuto d'installation</a>`, staffNav('joueurs'));
   bindCats(joueurs);
 
-  $('#add').onclick = () => { $('#fa').hidden = !$('#fa').hidden; };
-  $('#fa').onsubmit = async e => {
+  if (ce) $('#fa').remove();
+  else $('#add').onclick = () => { $('#fa').hidden = !$('#fa').hidden; };
+  if (!ce) $('#fa').onsubmit = async e => {
     e.preventDefault();
     const lignes = e.target.liste.value.split('\n').map(s => s.trim()).filter(Boolean);
     try {
@@ -577,6 +598,7 @@ function editJoueur(j) {
     <input name="prenom" value="${esc(j.prenom)}" placeholder="Prénom" required>
     <input name="nom" value="${esc(j.nom)}" placeholder="Nom">
     <select name="cat">${CATS.map(c => `<option ${c === j.categorie ? 'selected' : ''}>${c}</option>`).join('')}</select>
+    <label class="check"><input type="checkbox" name="centre" ${j.centre ? 'checked' : ''}> Membre du Centre d'entraînement</label>
     <label class="check"><input type="checkbox" name="actif" ${j.actif ? 'checked' : ''}> Joueur actif</label>
     <button class="btn">Enregistrer</button>
     <button type="button" class="link" data-a="code">Générer un nouveau code (l'ancien ne marchera plus)</button>
@@ -594,10 +616,51 @@ function editJoueur(j) {
   f.onsubmit = async e => {
     e.preventDefault();
     try {
-      await S('staff_save_joueur', { p_id: j.id, p_prenom: f.prenom.value, p_nom: f.nom.value, p_categorie: f.cat.value, p_actif: f.actif.checked });
+      await S('staff_save_joueur', { p_id: j.id, p_prenom: f.prenom.value, p_nom: f.nom.value, p_categorie: f.cat.value, p_actif: f.actif.checked, p_centre: f.centre.checked });
       box.remove(); toast('Joueur mis à jour'); joueurs();
     } catch (err) { fail(err); }
   };
+}
+
+// ---------- Staff : synchronisation SportEasy ----------
+async function pageSportEasy() {
+  const src = await fetch('sporteasy-sync.js', { cache: 'no-store' }).then(r => r.text());
+  const lanceur = `(async()=>{try{
+if(!/sporteasy\\.net$/.test(location.hostname)){alert("Ouvrez d'abord SportEasy (n'importe quelle page de votre équipe), puis recliquez sur ce favori.");return;}
+let c=localStorage.getItem('gdr_staff_code');
+if(!c){c=prompt('Code encadrant GDR Pôle Jeunes :');if(!c)return;c=c.trim().toUpperCase();localStorage.setItem('gdr_staff_code',c);}
+const b=document.createElement('div');b.textContent='Synchronisation GDR Pôle Jeunes en cours…';
+b.style.cssText='position:fixed;top:12px;left:50%;transform:translateX(-50%);background:#cd322e;color:#fff;padding:12px 18px;border-radius:10px;z-index:2147483647;font:600 15px system-ui';
+document.body.appendChild(b);
+const r=await gdrSync(c);b.remove();
+alert('Synchronisation terminée ✓\\n'+r.seances+' entraînements, '+r.matchs+' matchs, '+r.presences+' présences à jour.'+(r.joueurs_crees?'\\n'+r.joueurs_crees+' nouveau(x) joueur(s) ajouté(s).':''));
+}catch(e){if(/Code encadrant invalide/.test(e.message))localStorage.removeItem('gdr_staff_code');alert('Erreur de synchronisation : '+e.message);}})();`;
+  const href = 'javascript:' + encodeURIComponent(src + '\n' + lanceur);
+
+  show(`<a href="#joueurs" class="back">← Joueurs</a>
+    <section class="card stack">
+      <h1>Synchroniser avec SportEasy</h1>
+      <p>Les entraînements, matchs et présences des équipes <b>M16</b>, <b>M19</b> et <b>Centre d'entraînement</b> de SportEasy sont copiés dans l'appli : saison en cours, effectifs, présences des séances passées, joueurs présents aux matchs.</p>
+      <p class="muted small">Les stats, notes et retours que vous saisissez dans l'appli ne sont jamais écrasés. Pour les présences d'une séance, c'est SportEasy qui fait foi.</p>
+    </section>
+    <section class="card stack">
+      <h2>1. Installer le bouton (une seule fois, sur ordinateur)</h2>
+      <p>Affichez la barre de favoris de Chrome (<b>Ctrl + Maj + B</b>, ou <b>Cmd + Maj + B</b> sur Mac), puis <b>glissez ce bouton</b> dans la barre :</p>
+      <p class="center"><a class="btn bookmarklet" id="bm" href="#">🔄 Sync GDR</a></p>
+      <p class="muted small">Cliquer dessus ici ne fait rien : il faut le glisser dans les favoris.</p>
+    </section>
+    <section class="card stack">
+      <h2>2. Synchroniser</h2>
+      <ol class="steps">
+        <li>Ouvrez <a href="https://www.sporteasy.net/fr/profile/teams/" target="_blank" rel="noopener">SportEasy</a> et connectez-vous.</li>
+        <li>Sur n'importe quelle page de l'équipe M16, M19 ou Centre, cliquez sur le favori <b>🔄 Sync GDR</b>.</li>
+        <li>La première fois, entrez votre code encadrant. Il est retenu ensuite.</li>
+        <li>Un message confirme le nombre de séances, matchs et présences mis à jour.</li>
+      </ol>
+    </section>`, staffNav('joueurs'));
+  const bm = $('#bm');
+  bm.setAttribute('href', href);
+  bm.onclick = e => { e.preventDefault(); toast('Glissez ce bouton dans la barre de favoris'); };
 }
 
 // ---------- Staff : encadrants (admin) ----------
