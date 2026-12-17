@@ -1,0 +1,15 @@
+{
+  "name": "GDR Pôle Jeunes",
+  "short_name": "GDR Jeunes",
+  "description": "Présences, matchs et évaluations du Pôle Jeunes du Grand Dole Rugby",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#cd322e",
+  "lang": "fr",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
